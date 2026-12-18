@@ -1578,22 +1578,33 @@ const COLOR_TEXTO_ESTADO_PRUEBA = {
 // "Sin sistema de BP" = pendiente. Si el local nunca tuvo una prueba real, se usa como
 // respaldo su último registro manual. Si no tiene ni prueba ni registro, se excluye del total.
 function calcularEstadisticaBoton(filtroPiazza){
-  // Solo cuenta locales que tienen AL MENOS UNA prueba semanal registrada.
-  // Toma la última prueba de cada local y clasifica: llegó (Si), no llegó (No), otros (Cerrado/Vacío/etc).
-  // Los locales sin ninguna prueba NO se cuentan (no se sabe su estado real).
-  const piazzasAConsiderar = filtroPiazza ? [filtroPiazza] : PIAZZAS;
-  const locales = piazzasAConsiderar.flatMap(pz =>
-    obtenerLocalesCombinadosPiazza(pz).map(l => ({ ...l, piazza: pz }))
-  );
+  // Obtiene locales únicos directamente de pruebasSemanales (no del catálogo).
+  // Para cada local único toma su última prueba (mayor año/semana) y clasifica.
+  // Solo cuenta 1 registro por local, sin importar cuántas semanas se haya probado.
+  const norm = s => String(s == null ? '' : s).trim().toLowerCase();
+
+  // Filtrar pruebas por piazza si se especifica
+  const pruebas = filtroPiazza
+    ? pruebasSemanales.filter(p => norm(p.piazza) === norm(filtroPiazza))
+    : pruebasSemanales;
+
+  // Agrupar por clave única de local y quedarse con la última prueba de cada uno
+  const mapaLocales = {};
+  pruebas.forEach(p => {
+    const clave = `${norm(p.piazza)}|${norm(p.numeroLocal)}|${norm(p.nombreLocal)}`;
+    const actual = mapaLocales[clave];
+    if(!actual ||
+       (parseInt(p.anio,10) > parseInt(actual.anio,10)) ||
+       (parseInt(p.anio,10) === parseInt(actual.anio,10) && parseInt(p.semana,10) > parseInt(actual.semana,10))){
+      mapaLocales[clave] = p;
+    }
+  });
 
   let llego = 0, noLlego = 0, otros = 0;
-
-  locales.forEach(loc => {
-    const ultima = ultimaPruebaRealDeLocal(loc.piazza, loc.numeroLocal, loc.nombreLocal);
-    if(!ultima) return; // sin prueba → no contar
-    if(ultima.estado === 'Si')       llego++;
-    else if(ultima.estado === 'No')  noLlego++;
-    else                              otros++; // Cerrado, Vacio, SinSistema, Otro
+  Object.values(mapaLocales).forEach(p => {
+    if(p.estado === 'Si')      llego++;
+    else if(p.estado === 'No') noLlego++;
+    else                        otros++; // Cerrado, Vacio, SinSistema, Otro, '-'
   });
 
   const total = llego + noLlego + otros;
