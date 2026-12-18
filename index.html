@@ -897,6 +897,13 @@
           <option value="Sin Novedad">✔️ Sin Novedad</option>
         </select>
         <input type="text" id="tr-buscar" placeholder="Buscar técnico, equipo, reporte..." oninput="trRenderizar()" style="min-width:200px;">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <label style="font-size:.82rem;color:#4a5a6b;font-weight:600;white-space:nowrap;">Desde:</label>
+          <input type="date" id="tr-filtro-desde" onchange="trRenderizar()" style="padding:6px 8px;border:1px solid #c0ccd8;border-radius:6px;font-size:.85rem;">
+          <label style="font-size:.82rem;color:#4a5a6b;font-weight:600;white-space:nowrap;">Hasta:</label>
+          <input type="date" id="tr-filtro-hasta" onchange="trRenderizar()" style="padding:6px 8px;border:1px solid #c0ccd8;border-radius:6px;font-size:.85rem;">
+          <button class="btn btn-secundario btn-chico" onclick="document.getElementById('tr-filtro-desde').value='';document.getElementById('tr-filtro-hasta').value='';trRenderizar();" title="Limpiar fechas">✕ Fechas</button>
+        </div>
       </div>
     </div>
     <div id="tr-contenido"></div>
@@ -5888,11 +5895,14 @@ function trRenderizar(){
   const g=id=>((document.getElementById(id)||{}).value||'');
   const filtTipo=g('tr-filtro-tipo'); const filtPiaz=g('tr-filtro-piazza');
   const filtSit=g('tr-filtro-sit'); const buscar=g('tr-buscar').toLowerCase();
+  const filtDesde=g('tr-filtro-desde'); const filtHasta=g('tr-filtro-hasta');
   let lista=[...trabajos];
-  if(filtTipo) lista=lista.filter(t=>t.tipo===filtTipo);
-  if(filtPiaz) lista=lista.filter(t=>t.piazza===filtPiaz);
-  if(filtSit)  lista=lista.filter(t=>t.pendienteEstado===filtSit);
-  if(buscar)   lista=lista.filter(t=>
+  if(filtTipo)  lista=lista.filter(t=>t.tipo===filtTipo);
+  if(filtPiaz)  lista=lista.filter(t=>t.piazza===filtPiaz);
+  if(filtSit)   lista=lista.filter(t=>t.pendienteEstado===filtSit);
+  if(filtDesde) lista=lista.filter(t=>(t.fecha||'')>=filtDesde);
+  if(filtHasta) lista=lista.filter(t=>(t.fecha||'')<=filtHasta);
+  if(buscar)    lista=lista.filter(t=>
     (t.tecnico||'').toLowerCase().includes(buscar)||(t.reporte||'').toLowerCase().includes(buscar)||
     (t.piazza||'').toLowerCase().includes(buscar)||(t.nombreLocal||'').toLowerCase().includes(buscar)||
     (t.camara||'').toLowerCase().includes(buscar)||(t.novedad||'').toLowerCase().includes(buscar)||
@@ -6119,11 +6129,14 @@ function exportarTrabajosRealizadosPDF(){
   const g=id=>((document.getElementById(id)||{}).value||'');
   const filtTipo=g('tr-filtro-tipo');const filtPiaz=g('tr-filtro-piazza');
   const filtSit=g('tr-filtro-sit');const buscar=g('tr-buscar').toLowerCase();
+  const filtDesde=g('tr-filtro-desde');const filtHasta=g('tr-filtro-hasta');
   let lista=[...trabajos];
-  if(filtTipo) lista=lista.filter(t=>t.tipo===filtTipo);
-  if(filtPiaz) lista=lista.filter(t=>t.piazza===filtPiaz);
-  if(filtSit)  lista=lista.filter(t=>t.pendienteEstado===filtSit);
-  if(buscar)   lista=lista.filter(t=>
+  if(filtTipo)  lista=lista.filter(t=>t.tipo===filtTipo);
+  if(filtPiaz)  lista=lista.filter(t=>t.piazza===filtPiaz);
+  if(filtSit)   lista=lista.filter(t=>t.pendienteEstado===filtSit);
+  if(filtDesde) lista=lista.filter(t=>(t.fecha||'')>=filtDesde);
+  if(filtHasta) lista=lista.filter(t=>(t.fecha||'')<=filtHasta);
+  if(buscar)    lista=lista.filter(t=>
     (t.tecnico||'').toLowerCase().includes(buscar)||(t.reporte||'').toLowerCase().includes(buscar)||
     (t.piazza||'').toLowerCase().includes(buscar)||(t.camara||'').toLowerCase().includes(buscar));
   lista.sort((a,b)=>(a.piazza||'').localeCompare(b.piazza||'')||(a.tipo||'').localeCompare(b.tipo||'')||(b.fecha||'').localeCompare(a.fecha||''));
