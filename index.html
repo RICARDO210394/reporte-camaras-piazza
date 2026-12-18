@@ -5029,6 +5029,7 @@ function exportarPDF(docExterno, opciones){
       body.push([{
         content: textoTipo,
         colSpan: encabezadoTabla.length,
+        _esTipo: true, // marcador para identificar en didDrawCell
         styles:{fillColor:[18,58,99], textColor:[255,255,255], fontStyle:'bold', fontSize:8, font:'helvetica', cellPadding:{top:2.5, right:3, bottom:2.5, left:4}}
       }]);
       filaAPendiente.push(null);
@@ -5091,18 +5092,20 @@ function exportarPDF(docExterno, opciones){
       }
     },
     didDrawCell: function(data){
-      // Redibujar fondo+texto en barras de tipo (azul oscuro) — autoTable falla con colSpan+wrap
+      // Redibujar fondo+texto en barras de tipo (azul oscuro).
+      // data.cell.raw es el objeto original de la celda y viaja con ella en cualquier página.
       if(data.section === 'body' && data.column.index === 0){
-        const textoTipo = filaEsTipo[data.row.index];
-        if(textoTipo){
-          const cell = data.cell;
+        const raw = data.cell.raw;
+        const esTipo = raw && typeof raw === 'object' && raw._esTipo;
+        if(esTipo){
+          const cell  = data.cell;
           const tableW = data.table.width || (anchoPagina - 20);
           doc.setFillColor(18, 58, 99);
           doc.rect(cell.x, cell.y, tableW, cell.height, 'F');
           doc.setTextColor(255, 255, 255);
           doc.setFontSize(8);
           doc.setFont('helvetica', 'bold');
-          doc.text(textoTipo, cell.x + 4, cell.y + cell.height / 2 + 2.5);
+          doc.text(raw.content, cell.x + 4, cell.y + cell.height / 2 + 2.5);
           doc.setFont('helvetica', 'normal');
           doc.setTextColor(0, 0, 0);
         }
