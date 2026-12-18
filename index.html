@@ -1578,8 +1578,9 @@ const COLOR_TEXTO_ESTADO_PRUEBA = {
 // "Sin sistema de BP" = pendiente. Si el local nunca tuvo una prueba real, se usa como
 // respaldo su último registro manual. Si no tiene ni prueba ni registro, se excluye del total.
 function calcularEstadisticaBoton(filtroPiazza){
-  // Calcula por LOCAL ÚNICO usando la ÚLTIMA prueba semanal de cada local.
-  // Clasifica en: llegó (Si), noLlegó (No), otros (Cerrado/Vacío/SinSistema/Otro/sin datos).
+  // Solo cuenta locales que tienen AL MENOS UNA prueba semanal registrada.
+  // Toma la última prueba de cada local y clasifica: llegó (Si), no llegó (No), otros (Cerrado/Vacío/etc).
+  // Los locales sin ninguna prueba NO se cuentan (no se sabe su estado real).
   const piazzasAConsiderar = filtroPiazza ? [filtroPiazza] : PIAZZAS;
   const locales = piazzasAConsiderar.flatMap(pz =>
     obtenerLocalesCombinadosPiazza(pz).map(l => ({ ...l, piazza: pz }))
@@ -1589,14 +1590,10 @@ function calcularEstadisticaBoton(filtroPiazza){
 
   locales.forEach(loc => {
     const ultima = ultimaPruebaRealDeLocal(loc.piazza, loc.numeroLocal, loc.nombreLocal);
-    if(!ultima){
-      // Sin prueba registrada → otros
-      otros++;
-      return;
-    }
+    if(!ultima) return; // sin prueba → no contar
     if(ultima.estado === 'Si')       llego++;
     else if(ultima.estado === 'No')  noLlego++;
-    else                              otros++;   // Cerrado, Vacio, SinSistema, Otro, '-'
+    else                              otros++; // Cerrado, Vacio, SinSistema, Otro
   });
 
   const total = llego + noLlego + otros;
@@ -5008,13 +5005,15 @@ function exportarPDF(docExterno, opciones){
         .sort((a,b) => (b.fecha || '').localeCompare(a.fecha || ''));
 
       const NOMBRES_TIPO_PDF = {
-        'Camara':'Camara', 'Boton':'Boton de Panico',
-        'Incendio':'Sistema Contra Incendio', 'Otro':'Otros Trabajos'
+        'Camara':'CAMARA',
+        'Boton':'BOTON DE PANICO',
+        'Incendio':'SISTEMA CONTRA INCENDIO',
+        'Otro':'OTROS TRABAJOS'
       };
       body.push([{
-        content: NOMBRES_TIPO_PDF[tipo] || NOMBRES_TIPO[tipo] || tipo,
+        content: NOMBRES_TIPO_PDF[tipo] || tipo.toUpperCase(),
         colSpan: encabezadoTabla.length,
-        styles:{fillColor:[18,58,99], textColor:[255,255,255], fontStyle:'bold', fontSize:8.5, cellPadding:{top:2, right:3, bottom:2, left:3}}
+        styles:{fillColor:[18,58,99], textColor:[255,255,255], fontStyle:'bold', fontSize:8, font:'helvetica', cellPadding:{top:2.5, right:3, bottom:2.5, left:4}}
       }]);
       filaAPendiente.push(null);
 
