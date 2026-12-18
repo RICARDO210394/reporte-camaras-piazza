@@ -1583,9 +1583,9 @@ function calcularEstadisticaBoton(filtroPiazza){
   // Solo cuenta 1 registro por local, sin importar cuántas semanas se haya probado.
   const norm = s => String(s == null ? '' : s).trim().toLowerCase();
 
-  // Filtrar pruebas por piazza si se especifica
+  // Filtrar pruebas por piazza si se especifica (comparación exacta y normalizada)
   const pruebas = filtroPiazza
-    ? pruebasSemanales.filter(p => norm(p.piazza) === norm(filtroPiazza))
+    ? pruebasSemanales.filter(p => p.piazza === filtroPiazza || norm(p.piazza) === norm(filtroPiazza))
     : pruebasSemanales;
 
   // Agrupar por clave única de local y quedarse con la última prueba de cada uno
@@ -4616,7 +4616,11 @@ function exportarConsolidadoPDF(){
   }
   if(incluirEstadistica){
     if(y > 180){ doc.addPage(); y = 15; }
-    const piazzaEst = incluirPruebas && piazzaPruebas && piazzaPruebas !== '__todas__' ? piazzaPruebas : '';
+    // Usar el filtro de piazza activo en pantalla (lista o pruebas)
+    const piazzaFiltroActivo = document.getElementById('filtro-piazza')?.value || '';
+    const piazzaEst = (incluirPruebas && piazzaPruebas && piazzaPruebas !== '__todas__')
+      ? piazzaPruebas
+      : piazzaFiltroActivo;
     dibujarSeccionEstadisticaPDF(doc, {compacto:true, startY:y, filtroTipos:expGetTiposEstadistica(), filtroPiazza:piazzaEst});
     y = doc.lastAutoTable ? doc.lastAutoTable.finalY + 4 : y + 4;
   }
@@ -5115,15 +5119,18 @@ function exportarPDF(docExterno, opciones){
       {clave:'Boton',    nombre:'Botones de Panico'},
       {clave:'Incendio', nombre:'Sistema Contra Incendio'}
     ];
+    // Usar el mismo filtro de piazza activo en la lista de pendientes
+    const piazzaActivaEst = document.getElementById('filtro-piazza')?.value || '';
     // Calcular datos estadísticos para cada tipo
     const statDonuts = TIPOS_EST.map(t => {
       let total, funcionando, noLlego = 0, otrosB = 0;
       if(t.clave === 'Boton'){
-        const r = calcularEstadisticaBoton('');
+        const r = calcularEstadisticaBoton(piazzaActivaEst);
         total = r.total; funcionando = r.funcionando;
         noLlego = r.noLlego; otrosB = r.otros;
       } else {
-        const items = pendientes.filter(p => p.tipo === t.clave);
+        let items = pendientes.filter(p => p.tipo === t.clave);
+        if(piazzaActivaEst) items = items.filter(p => p.piazza === piazzaActivaEst);
         const mapaEq = {};
         items.forEach(p => {
           const k = claveDe(p);
