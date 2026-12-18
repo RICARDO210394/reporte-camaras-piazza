@@ -5001,7 +5001,12 @@ function exportarPDF(docExterno, opciones){
   // filaAPendiente mapea cada índice de fila del body al pendiente real (o null si es barra de Piazza).
   const body = [];
   const filaAPendiente = [];
+  const filaEsTipo = {}; // índice fila → texto del tipo (para redibujar en didDrawCell)
   const ORDEN_TIPOS = ['Camara','Boton','Incendio','Otro'];
+  const NOMBRES_TIPO_PDF_MAP = {
+    'Camara':'CAMARA', 'Boton':'BOTON DE PANICO',
+    'Incendio':'SISTEMA CONTRA INCENDIO', 'Otro':'OTROS TRABAJOS'
+  };
 
   piazzasConDatos.forEach(pz => {
     const itemsPzTodos = lista.filter(p => p.piazza === pz);
@@ -5019,14 +5024,10 @@ function exportarPDF(docExterno, opciones){
       const itemsTipo = itemsPzTodos.filter(p => p.tipo === tipo)
         .sort((a,b) => (b.fecha || '').localeCompare(a.fecha || ''));
 
-      const NOMBRES_TIPO_PDF = {
-        'Camara':'CAMARA',
-        'Boton':'BOTON DE PANICO',
-        'Incendio':'SISTEMA CONTRA INCENDIO',
-        'Otro':'OTROS TRABAJOS'
-      };
+      const textoTipo = NOMBRES_TIPO_PDF_MAP[tipo] || tipo.toUpperCase();
+      filaEsTipo[body.length] = textoTipo; // guardar ANTES del push
       body.push([{
-        content: NOMBRES_TIPO_PDF[tipo] || tipo.toUpperCase(),
+        content: textoTipo,
         colSpan: encabezadoTabla.length,
         styles:{fillColor:[18,58,99], textColor:[255,255,255], fontStyle:'bold', fontSize:8, font:'helvetica', cellPadding:{top:2.5, right:3, bottom:2.5, left:4}}
       }]);
@@ -5090,6 +5091,23 @@ function exportarPDF(docExterno, opciones){
       }
     },
     didDrawCell: function(data){
+      // Redibujar fondo+texto en barras de tipo (azul oscuro) — autoTable falla con colSpan+wrap
+      if(data.section === 'body' && data.column.index === 0){
+        const textoTipo = filaEsTipo[data.row.index];
+        if(textoTipo){
+          const cell = data.cell;
+          const tableW = data.table.width || (anchoPagina - 20);
+          doc.setFillColor(18, 58, 99);
+          doc.rect(cell.x, cell.y, tableW, cell.height, 'F');
+          doc.setTextColor(255, 255, 255);
+          doc.setFontSize(8);
+          doc.setFont('helvetica', 'bold');
+          doc.text(textoTipo, cell.x + 4, cell.y + cell.height / 2 + 2.5);
+          doc.setFont('helvetica', 'normal');
+          doc.setTextColor(0, 0, 0);
+        }
+      }
+      // Fotos
       if(!incluirFotos || data.section !== 'body' || data.column.index !== idxFoto) return;
       const fila = filaAPendiente[data.row.index];
       if(!fila) return;
