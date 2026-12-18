@@ -4998,9 +4998,11 @@ function exportarPDF(docExterno, opciones){
   if(filtroTipoOpc) lista = lista.filter(p => p.tipo === filtroTipoOpc);
 
   // Título dinámico según los tipos de equipo presentes en lo exportado
-  const tiposPresentes = ['Camara','Boton','Incendio'].filter(t => lista.some(p => p.tipo === t));
+  const tiposPresentes = ['Camara','Boton','Incendio','Otro'].filter(t => lista.some(p => p.tipo === t));
   // Sin acentos para compatibilidad con fuente helvetica de jsPDF
   const NOMBRE_TITULO = {'Camara':'Camaras','Boton':'Botones de Panico','Incendio':'Sistema Contra Incendio','Otro':'Otros Trabajos'};
+  // Piazza activa en el filtro de pantalla
+  const piazzaFiltroTitulo = (document.getElementById('filtro-piazza')||{}).value || '';
   let tituloTipos;
   if(tiposPresentes.length === 0){
     tituloTipos = 'Pendientes';
@@ -5011,6 +5013,7 @@ function exportarPDF(docExterno, opciones){
   } else {
     tituloTipos = 'Pendientes de ' + tiposPresentes.slice(0,-1).map(t => NOMBRE_TITULO[t]).join(', ') + ' y ' + NOMBRE_TITULO[tiposPresentes[tiposPresentes.length-1]];
   }
+  if(piazzaFiltroTitulo) tituloTipos += ' - ' + piazzaFiltroTitulo;
 
   const anchoPagina = doc.internal.pageSize.getWidth();
   let y;
@@ -5023,7 +5026,7 @@ function exportarPDF(docExterno, opciones){
     doc.setTextColor(255,255,255);
     doc.setFont(undefined, 'bold');
     doc.setFontSize(9);
-    doc.text('PENDIENTES' + (tiposPresentes.length ? ' DE ' + tiposPresentes.map(t=>NOMBRE_TITULO[t].toUpperCase()).join(' Y ') : ''), 13, y + 5);
+    doc.text('PENDIENTES' + (tiposPresentes.length ? ' DE ' + tiposPresentes.map(t=>NOMBRE_TITULO[t].toUpperCase()).join(' Y ') : '') + (piazzaFiltroTitulo ? ' - ' + piazzaFiltroTitulo.toUpperCase() : ''), 13, y + 5);
     doc.setFont(undefined, 'normal');
     doc.setTextColor(0,0,0);
     y += 11;
@@ -5317,7 +5320,7 @@ function exportarPDF(docExterno, opciones){
     }
   }
 
-  if(esStandalone) doc.save('pendientes_' + hoyISO() + '.pdf');
+  if(esStandalone) doc.save('pendientes_' + (piazzaFiltroTitulo ? piazzaFiltroTitulo.replace(/\s+/g,'_') + '_' : '') + hoyISO() + '.pdf');
   return y;
 }
 
