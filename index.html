@@ -1578,29 +1578,29 @@ const COLOR_TEXTO_ESTADO_PRUEBA = {
 // "Sin sistema de BP" = pendiente. Si el local nunca tuvo una prueba real, se usa como
 // respaldo su último registro manual. Si no tiene ni prueba ni registro, se excluye del total.
 function calcularEstadisticaBoton(filtroPiazza){
+  // Calcula por LOCAL ÚNICO usando la ÚLTIMA prueba semanal de cada local.
+  // Clasifica en: llegó (Si), noLlegó (No), otros (Cerrado/Vacío/SinSistema/Otro/sin datos).
   const piazzasAConsiderar = filtroPiazza ? [filtroPiazza] : PIAZZAS;
   const locales = piazzasAConsiderar.flatMap(pz =>
     obtenerLocalesCombinadosPiazza(pz).map(l => ({ ...l, piazza: pz }))
   );
 
-  const evaluados = locales.map(loc => {
+  let llego = 0, noLlego = 0, otros = 0;
+
+  locales.forEach(loc => {
     const ultima = ultimaPruebaRealDeLocal(loc.piazza, loc.numeroLocal, loc.nombreLocal);
-    if(ultima) return { tieneDatos: true, funciona: ultima.estado === 'Si' };
-
-    const registrosLocal = pendientes.filter(p =>
-      p.tipo === 'Boton' && p.piazza === loc.piazza && p.numeroLocal === loc.numeroLocal && p.nombreLocal === loc.nombreLocal
-    );
-    if(registrosLocal.length){
-      const ultimoReg = registrosLocal.sort((a,b) => (a.fecha || '').localeCompare(b.fecha || ''))[registrosLocal.length - 1];
-      return { tieneDatos: true, funciona: !!(ultimoReg.pendienteEstado && ultimoReg.pendienteEstado !== 'Pendiente') };
+    if(!ultima){
+      // Sin prueba registrada → otros
+      otros++;
+      return;
     }
-    return { tieneDatos: false }; // sin prueba ni registro: no hay forma de evaluarlo
-  }).filter(e => e.tieneDatos);
+    if(ultima.estado === 'Si')       llego++;
+    else if(ultima.estado === 'No')  noLlego++;
+    else                              otros++;   // Cerrado, Vacio, SinSistema, Otro, '-'
+  });
 
-  return {
-    total: evaluados.length,
-    funcionando: evaluados.filter(e => e.funciona).length
-  };
+  const total = llego + noLlego + otros;
+  return { total, funcionando: llego, noLlego, otros };
 }
 
 function celdaPruebaSemanal(p){
@@ -4402,11 +4402,13 @@ function dibujarSeccionEstadisticaPDF(doc, opciones){
 
   // Resumen por tipo (filtrado por piazza si se especifica)
   const resumen = tipos.map(t => {
-    let total, funcionando;
+    let total, funcionando, noLlego = 0, otrosB = 0;
     if(t.clave === 'Boton'){
       const r = calcularEstadisticaBoton(filtroPiazzaEst);
-      total = r.total;
-      funcionando = r.funcionando;
+      total      = r.total;
+      funcionando= r.funcionando;
+      noLlego    = r.noLlego;
+      otrosB     = r.otros;
     } else {
       let items = pendientes.filter(p => p.tipo === t.clave);
       if(filtroPiazzaEst) items = items.filter(p => p.piazza === filtroPiazzaEst);
@@ -4416,57 +4418,126 @@ function dibujarSeccionEstadisticaPDF(doc, opciones){
         if(!mapaEq[k] || (p.fecha || '') > (mapaEq[k].fecha || '')) mapaEq[k] = p;
       });
       const equipos = Object.values(mapaEq).filter(p => p.estado !== 'Puerto libre');
-      total = equipos.length;
-      funcionando = equipos.filter(p => p.pendienteEstado && p.pendienteEstado !== 'Pendiente').length;
+      total      = equipos.length;
+      funcionando= equipos.filter(p => p.pendienteEstado && p.pendienteEstado !== 'Pendiente').length;
     }
-    const pendientesCount = total - funcionando;
+    const pendientesCount = t.clave === 'Boton' ? noLlego : (total - funcionando);
     const pct = total ? Math.round((funcionando / total) * 100) : 0;
-    return { ...t, total, funcionando, pendientes: pendientesCount, pct };
+    return { ...t, total, funcionando, pendientes: pendientesCount, noLlego, otrosB, pct };
   });
 
-  const anchoTarjeta = (anchoPagina - 28) / 1; // una tarjeta por fila, ancho completo (vertical)
-  const xIzq = 14;
+  // Layout: 3 tarjetas en fila horizontal igual que en pantalla
+  const cols3    = Math.min(resumen.length, 3);
+  const margen3  = 10;
+  const gap3     = 4;
+  const cardW3   = (anchoPagina - margen3*2 - gap3*(cols3-1)) / cols3;
+  const cardH3   = 80;
 
-  resumen.forEach(r => {
-    if(y > 240){ doc.addPage('a4','portrait'); y = 20; }
+  // Agrupar en filas de 3
+  for(let i = 0; i < resumen.length; i += 3){
+    const fila = resumen.slice(i, i + 3);
+    if(y + cardH3 > doc.internal.pageSize.getHeight() - 14){ doc.addPage('a4','portrait'); y = 20; }
 
-    doc.setDrawColor(215,222,230);
-    doc.setLineWidth(0.3);
-    doc.roundedRect(xIzq, y, anchoTarjeta, 62, 2, 2, 'D');
+    fila.forEach((r, j) => {
+      const xCard = margen3 + j*(cardW3 + gap3);
 
-    doc.setFontSize(11);
-    doc.setFont(undefined, 'bold');
-    doc.setTextColor(11,35,64);
-    doc.text(r.nombre, xIzq + 6, y + 10);
-    doc.setFont(undefined, 'normal');
+      doc.setDrawColor(215,222,230);
+      doc.setLineWidth(0.3);
+      doc.roundedRect(xCard, y, cardW3, cardH3, 2, 2, 'D');
 
-    if(r.total === 0){
+      // Título
       doc.setFontSize(9);
-      doc.setTextColor(140,150,160);
-      doc.text('Aún no hay equipos de este tipo registrados con estos filtros.', xIzq + 6, y + 30);
-    } else {
-      const colorFunc = '#28a745';
-      const colorPend = r.pendientes > 0 ? '#dc3545' : '#28a745';
-      const imgDonut = generarDonutPNG(r.pct, colorFunc, colorPend);
-      doc.addImage(imgDonut, 'PNG', xIzq + 6, y + 14, 44, 44);
+      doc.setFont(undefined,'bold');
+      doc.setTextColor(11,35,64);
+      doc.text(r.nombre, xCard + cardW3/2, y + 8, {align:'center'});
+      doc.setFont(undefined,'normal');
 
-      doc.setTextColor(0,0,0);
-      doc.setFontSize(9.5);
-      doc.text('Total de equipos registrados: ' + r.total, xIzq + 58, y + 22);
-      doc.setTextColor(40,167,69);
-      doc.text('●', xIzq + 58, y + 32);
-      doc.setTextColor(0,0,0);
-      doc.text('Funcionando: ' + r.funcionando, xIzq + 63, y + 32);
-      doc.setTextColor(220,53,69);
-      doc.text('●', xIzq + 58, y + 40);
-      doc.setTextColor(0,0,0);
-      doc.text('Pendiente(s): ' + r.pendientes, xIzq + 63, y + 40);
-    }
+      if(r.total === 0){
+        doc.setFontSize(7.5);
+        doc.setTextColor(140,150,160);
+        doc.text('Sin datos', xCard + cardW3/2, y + cardH3/2, {align:'center'});
+      } else {
+        // Donut
+        const donutS = 40;
+        const donutX = xCard + (cardW3 - donutS)/2;
+        let imgDonut;
+        if(r.clave === 'Boton'){
+          // 3 segmentos: verde / rojo / gris
+          imgDonut = generarDonutPNG3(r.pct,
+            Math.round((r.noLlego / r.total)*100),
+            '#28a745','#dc3545','#94a3b8');
+        } else {
+          imgDonut = generarDonutPNG(r.pct, '#28a745', r.pendientes > 0 ? '#dc3545' : '#28a745');
+        }
+        doc.addImage(imgDonut, 'PNG', donutX, y + 12, donutS, donutS);
 
-    y += 68;
-  });
+        // Leyenda (círculos dibujados, no caracteres ●)
+        const lyY = y + 12 + donutS + 4;
+        doc.setFontSize(7);
+        const circulo = (cx2, cy2, rgb) => {
+          doc.setFillColor(...rgb); doc.circle(cx2, cy2-1.5, 1.8, 'F');
+        };
+        if(r.clave === 'Boton'){
+          circulo(xCard+6, lyY,    [40,167,69]);
+          doc.setTextColor(0,0,0); doc.text(`${r.funcionando} llego la senal`, xCard+10, lyY);
+          circulo(xCard+6, lyY+5,  [220,53,69]);
+          doc.setTextColor(0,0,0); doc.text(`${r.noLlego} no llego`,           xCard+10, lyY+5);
+          circulo(xCard+6, lyY+10, [148,163,184]);
+          doc.setTextColor(0,0,0); doc.text(`${r.otrosB} otros`,               xCard+10, lyY+10);
+        } else {
+          circulo(xCard+6, lyY,   [40,167,69]);
+          doc.setTextColor(0,0,0); doc.text(`${r.funcionando} funcionando`,    xCard+10, lyY);
+          circulo(xCard+6, lyY+5, [220,53,69]);
+          doc.setTextColor(0,0,0); doc.text(`${r.pendientes} pendiente(s)`,    xCard+10, lyY+5);
+        }
+        doc.setFontSize(6.5);
+        doc.setTextColor(100,110,120);
+        doc.text(`${r.total} total`, xCard + cardW3/2, lyY+16, {align:'center'});
+        doc.setTextColor(0,0,0);
+      }
+    });
+
+    y += cardH3 + 6;
+  }
 
   return y;
+}
+
+// Donut con 3 segmentos (verde / rojo / gris) para BP Pruebas
+function generarDonutPNG3(pctVerde, pctRojo, cVerde, cRojo, cGris){
+  const size = 200;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d');
+  const cx = size/2, cy = size/2, r = size*0.42, ri = size*0.26;
+  const toRad = deg => (deg - 90) * Math.PI / 180;
+  const pctGris = Math.max(0, 100 - pctVerde - pctRojo);
+  const seg = [
+    {pct: pctVerde, col: cVerde},
+    {pct: pctRojo,  col: cRojo},
+    {pct: pctGris,  col: cGris}
+  ];
+  let ang = 0;
+  seg.forEach(s => {
+    if(s.pct <= 0) return;
+    const sweep = (s.pct / 100) * 360;
+    ctx.beginPath();
+    ctx.moveTo(cx + r*Math.cos(toRad(ang)), cy + r*Math.sin(toRad(ang)));
+    ctx.arc(cx, cy, r, toRad(ang), toRad(ang+sweep));
+    ctx.arc(cx, cy, ri, toRad(ang+sweep), toRad(ang), true);
+    ctx.closePath();
+    ctx.fillStyle = s.col;
+    ctx.fill();
+    ang += sweep;
+  });
+  // Centro blanco
+  ctx.beginPath(); ctx.arc(cx, cy, ri, 0, Math.PI*2); ctx.fillStyle='#fff'; ctx.fill();
+  // % texto
+  ctx.fillStyle='#0b2340'; ctx.font=`bold ${size*0.22}px sans-serif`; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText(pctVerde+'%', cx, cy - size*0.03);
+  ctx.font=`${size*0.11}px sans-serif`; ctx.fillStyle='#6b7785';
+  ctx.fillText('llego', cx, cy + size*0.14);
+  return c.toDataURL('image/png');
 }
 
 function poblarSelectoresExportar(){
@@ -4590,7 +4661,33 @@ function renderEstadistica(){
     if(t.clave === 'Boton'){
       const r = calcularEstadisticaBoton(filtroPiazza);
       totalEquipos = r.total;
-      funcionando = r.funcionando;
+      funcionando  = r.funcionando;
+      const noLlego = r.noLlego;
+      const otrosB  = r.otros;
+      const pctB    = totalEquipos ? Math.round((funcionando / totalEquipos) * 100) : 0;
+      const pctNo   = totalEquipos ? Math.round((noLlego  / totalEquipos) * 100) : 0;
+      const pctOtros= 100 - pctB - pctNo;
+      return `
+        <div class="card-estadistica">
+          <h3>${ICONOS_TIPO[t.clave]} ${NOMBRES_TIPO[t.clave]}</h3>
+          ${totalEquipos ? `
+            <div class="donut" style="background: conic-gradient(
+              var(--verde) 0% ${pctB}%,
+              var(--rojo)  ${pctB}% ${pctB+pctNo}%,
+              #94a3b8      ${pctB+pctNo}% 100%);">
+              <div class="donut-hueco">
+                <div class="num">${pctB}%</div>
+                <div class="lbl">llegó señal</div>
+              </div>
+            </div>
+            <div class="leyenda-estadistica">
+              <span class="leyenda-item"><span class="leyenda-punto" style="background:var(--verde);"></span>${funcionando} llegó la señal</span>
+              <span class="leyenda-item"><span class="leyenda-punto" style="background:var(--rojo);"></span>${noLlego} no llegó</span>
+              <span class="leyenda-item"><span class="leyenda-punto" style="background:#94a3b8;"></span>${otrosB} otros (cerrado/vacío/etc.)</span>
+            </div>
+            <div style="margin-top:10px; color:#8a97a5; font-size:0.85rem;">${totalEquipos} local(es) registrado(s) en total</div>
+          ` : `<div class="vacio" style="margin:0;">Sin locales registrados para esta Piazza.</div>`}
+        </div>`;
     } else {
       let items = pendientes.filter(p => p.tipo === t.clave);
       if(filtroPiazza) items = items.filter(p => p.piazza === filtroPiazza);
@@ -5012,10 +5109,11 @@ function exportarPDF(docExterno, opciones){
     ];
     // Calcular datos estadísticos para cada tipo
     const statDonuts = TIPOS_EST.map(t => {
-      let total, funcionando;
+      let total, funcionando, noLlego = 0, otrosB = 0;
       if(t.clave === 'Boton'){
         const r = calcularEstadisticaBoton('');
         total = r.total; funcionando = r.funcionando;
+        noLlego = r.noLlego; otrosB = r.otros;
       } else {
         const items = pendientes.filter(p => p.tipo === t.clave);
         const mapaEq = {};
@@ -5027,9 +5125,9 @@ function exportarPDF(docExterno, opciones){
         total = equipos.length;
         funcionando = equipos.filter(p => p.pendienteEstado && p.pendienteEstado !== 'Pendiente').length;
       }
-      const pend = total - funcionando;
+      const pend = t.clave === 'Boton' ? noLlego : (total - funcionando);
       const pct  = total ? Math.round((funcionando / total) * 100) : 0;
-      return {...t, total, funcionando, pendientes: pend, pct};
+      return {...t, total, funcionando, pendientes: pend, noLlego, otrosB, pct};
     }).filter(t => t.total > 0);
 
     if(statDonuts.length > 0){
@@ -5070,28 +5168,38 @@ function exportarPDF(docExterno, opciones){
         doc.setFont(undefined,'normal');
 
         // Donut centrado
-        const colorFunc = '#28a745';
-        const colorPend = r.pendientes > 0 ? '#dc3545' : '#28a745';
-        const imgDonut  = generarDonutPNG(r.pct, colorFunc, colorPend);
-        const donutX    = xCard + (cardW - donutS)/2;
+        const donutX = xCard + (cardW - donutS)/2;
+        let imgDonut;
+        if(r.clave === 'Boton'){
+          const pctNo = r.total ? Math.round((r.noLlego / r.total)*100) : 0;
+          imgDonut = generarDonutPNG3(r.pct, pctNo, '#28a745','#dc3545','#94a3b8');
+        } else {
+          imgDonut = generarDonutPNG(r.pct, '#28a745', r.pendientes > 0 ? '#dc3545' : '#28a745');
+        }
         doc.addImage(imgDonut, 'PNG', donutX, y + 12, donutS, donutS);
 
-        // Leyenda bajo el donut
+        // Leyenda bajo el donut (círculos dibujados, no ●)
         const lyY = y + 12 + donutS + 4;
         doc.setFontSize(7.5);
-        doc.setTextColor(40,167,69);
-        doc.text('●', xCard + 6, lyY);
-        doc.setTextColor(0,0,0);
-        doc.text(`${r.funcionando} funcionando`, xCard + 11, lyY);
-
-        doc.setTextColor(220,53,69);
-        doc.text('●', xCard + 6, lyY + 6);
-        doc.setTextColor(0,0,0);
-        doc.text(`${r.pendientes} pendiente(s)`, xCard + 11, lyY + 6);
-
-        doc.setTextColor(100,110,120);
+        const circ2 = (cx2, cy2, rgb) => {
+          doc.setFillColor(...rgb); doc.circle(cx2, cy2-1.8, 2, 'F');
+        };
+        if(r.clave === 'Boton'){
+          circ2(xCard+8, lyY,    [40,167,69]);
+          doc.setTextColor(0,0,0); doc.text(`${r.funcionando} llego la senal`, xCard+12, lyY);
+          circ2(xCard+8, lyY+7,  [220,53,69]);
+          doc.setTextColor(0,0,0); doc.text(`${r.noLlego} no llego`,           xCard+12, lyY+7);
+          circ2(xCard+8, lyY+14, [148,163,184]);
+          doc.setTextColor(0,0,0); doc.text(`${r.otrosB} otros`,               xCard+12, lyY+14);
+        } else {
+          circ2(xCard+8, lyY,   [40,167,69]);
+          doc.setTextColor(0,0,0); doc.text(`${r.funcionando} funcionando`,    xCard+12, lyY);
+          circ2(xCard+8, lyY+7, [220,53,69]);
+          doc.setTextColor(0,0,0); doc.text(`${r.pendientes} pendiente(s)`,    xCard+12, lyY+7);
+        }
         doc.setFontSize(7);
-        doc.text(`${r.total} equipo(s) registrado(s)`, xCard + cardW/2, lyY + 13, {align:'center'});
+        doc.setTextColor(100,110,120);
+        doc.text(`${r.total} total`, xCard + cardW/2, lyY+21, {align:'center'});
         doc.setTextColor(0,0,0);
       });
 
