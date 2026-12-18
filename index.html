@@ -4471,24 +4471,22 @@ function dibujarSeccionEstadisticaPDF(doc, opciones){
         }
         doc.addImage(imgDonut, 'PNG', donutX, y + 12, donutS, donutS);
 
-        // Leyenda (círculos dibujados, no caracteres ●)
+        // Leyenda con cuadraditos de color (rect siempre disponible en jsPDF)
         const lyY = y + 12 + donutS + 4;
         doc.setFontSize(7);
-        const circulo = (cx2, cy2, rgb) => {
-          doc.setFillColor(...rgb); doc.circle(cx2, cy2-1.5, 1.8, 'F');
-        };
+        const sq3 = (sx, sy, rgb) => { doc.setFillColor(...rgb); doc.rect(sx, sy-2.5, 3, 3, 'F'); };
         if(r.clave === 'Boton'){
-          circulo(xCard+6, lyY,    [40,167,69]);
-          doc.setTextColor(0,0,0); doc.text(`${r.funcionando} llego la senal`, xCard+10, lyY);
-          circulo(xCard+6, lyY+5,  [220,53,69]);
-          doc.setTextColor(0,0,0); doc.text(`${r.noLlego} no llego`,           xCard+10, lyY+5);
-          circulo(xCard+6, lyY+10, [148,163,184]);
-          doc.setTextColor(0,0,0); doc.text(`${r.otrosB} otros`,               xCard+10, lyY+10);
+          sq3(xCard+4, lyY,    [40,167,69]);
+          doc.setTextColor(0,0,0); doc.text(`${r.funcionando} llego la senal`, xCard+9, lyY);
+          sq3(xCard+4, lyY+5,  [220,53,69]);
+          doc.setTextColor(0,0,0); doc.text(`${r.noLlego} no llego`,           xCard+9, lyY+5);
+          sq3(xCard+4, lyY+10, [148,163,184]);
+          doc.setTextColor(0,0,0); doc.text(`${r.otrosB} otros`,               xCard+9, lyY+10);
         } else {
-          circulo(xCard+6, lyY,   [40,167,69]);
-          doc.setTextColor(0,0,0); doc.text(`${r.funcionando} funcionando`,    xCard+10, lyY);
-          circulo(xCard+6, lyY+5, [220,53,69]);
-          doc.setTextColor(0,0,0); doc.text(`${r.pendientes} pendiente(s)`,    xCard+10, lyY+5);
+          sq3(xCard+4, lyY,   [40,167,69]);
+          doc.setTextColor(0,0,0); doc.text(`${r.funcionando} funcionando`,    xCard+9, lyY);
+          sq3(xCard+4, lyY+5, [220,53,69]);
+          doc.setTextColor(0,0,0); doc.text(`${r.pendientes} pendiente(s)`,    xCard+9, lyY+5);
         }
         doc.setFontSize(6.5);
         doc.setTextColor(100,110,120);
@@ -5149,8 +5147,8 @@ function exportarPDF(docExterno, opciones){
       const margen = 10;
       const gap    = 4;
       const cardW  = (anchoPag - margen*2 - gap*(cols-1)) / cols;
-      const cardH  = 72;
-      const donutS = 44;  // tamaño donut
+      const cardH  = 82;
+      const donutS = 42;  // tamaño donut
 
       statDonuts.forEach((r, i) => {
         const xCard = margen + i*(cardW + gap);
@@ -5181,21 +5179,19 @@ function exportarPDF(docExterno, opciones){
         // Leyenda bajo el donut (círculos dibujados, no ●)
         const lyY = y + 12 + donutS + 4;
         doc.setFontSize(7.5);
-        const circ2 = (cx2, cy2, rgb) => {
-          doc.setFillColor(...rgb); doc.circle(cx2, cy2-1.8, 2, 'F');
-        };
+        const sq2 = (sx, sy, rgb) => { doc.setFillColor(...rgb); doc.rect(sx, sy-2.8, 3.5, 3.5, 'F'); };
         if(r.clave === 'Boton'){
-          circ2(xCard+8, lyY,    [40,167,69]);
-          doc.setTextColor(0,0,0); doc.text(`${r.funcionando} llego la senal`, xCard+12, lyY);
-          circ2(xCard+8, lyY+7,  [220,53,69]);
-          doc.setTextColor(0,0,0); doc.text(`${r.noLlego} no llego`,           xCard+12, lyY+7);
-          circ2(xCard+8, lyY+14, [148,163,184]);
-          doc.setTextColor(0,0,0); doc.text(`${r.otrosB} otros`,               xCard+12, lyY+14);
+          sq2(xCard+6, lyY,    [40,167,69]);
+          doc.setTextColor(0,0,0); doc.text(`${r.funcionando} llego la senal`, xCard+11, lyY);
+          sq2(xCard+6, lyY+7,  [220,53,69]);
+          doc.setTextColor(0,0,0); doc.text(`${r.noLlego} no llego`,           xCard+11, lyY+7);
+          sq2(xCard+6, lyY+14, [148,163,184]);
+          doc.setTextColor(0,0,0); doc.text(`${r.otrosB} otros`,               xCard+11, lyY+14);
         } else {
-          circ2(xCard+8, lyY,   [40,167,69]);
-          doc.setTextColor(0,0,0); doc.text(`${r.funcionando} funcionando`,    xCard+12, lyY);
-          circ2(xCard+8, lyY+7, [220,53,69]);
-          doc.setTextColor(0,0,0); doc.text(`${r.pendientes} pendiente(s)`,    xCard+12, lyY+7);
+          sq2(xCard+6, lyY,   [40,167,69]);
+          doc.setTextColor(0,0,0); doc.text(`${r.funcionando} funcionando`,    xCard+11, lyY);
+          sq2(xCard+6, lyY+7, [220,53,69]);
+          doc.setTextColor(0,0,0); doc.text(`${r.pendientes} pendiente(s)`,    xCard+11, lyY+7);
         }
         doc.setFontSize(7);
         doc.setTextColor(100,110,120);
