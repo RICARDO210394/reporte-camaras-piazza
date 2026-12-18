@@ -4829,6 +4829,7 @@ function cambiarTab(nombre){
   if(nombre === 'grabacion'){ renderGrabacion(); }
   if(nombre === 'exportar'){ poblarSelectoresExportar(); }
   if(nombre === 'bitacora'){ renderBitacora(); }
+  if(nombre === 'vista-camaras'){ vcInicializar(); }
 }
 
 document.querySelectorAll('nav button').forEach(btn => {
@@ -6502,11 +6503,6 @@ function vcExportarPDF(){
 }
 
 // Registrar en cambiarTab
-const _cambiarTabOriginal = cambiarTab;
-function cambiarTab(nombre){
-  _cambiarTabOriginal(nombre);
-  if(nombre === 'vista-camaras') vcInicializar();
-}
 
 </script>
 
